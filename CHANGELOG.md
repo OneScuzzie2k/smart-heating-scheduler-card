@@ -1,3 +1,8 @@
+# 0.6.0-dev.9 — compact dashboard loading
+
+- Keep mini dashboard cards compact while connecting, loading or reporting missing zones. Prevent the full scheduler interface flashing before the thermostat appears.
+- Avoid rendering the hidden full dashboard for mini cards when live snapshots arrive.
+
 # 0.6.0-dev.2 — guarded hardware timer test
 
 - Collapsed admin timer-test tools: inspect native mode, prepare, explicitly acknowledge, observe and restore.

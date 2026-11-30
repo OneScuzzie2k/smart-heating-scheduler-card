@@ -11,6 +11,43 @@ async function setup(config={demo:true,theme:'dark'}) {
   return {dom,card,root:card.shadowRoot,close:()=>dom.window.close()};
 }
 const click=(root,action,extra='')=>{const node=root.querySelector(`[data-action="${action}"]${extra}`);assert.ok(node,action);assert.equal(node.disabled,false,action+' is enabled');node.click();};
+
+test('mini cards keep their layout while waiting for their first live snapshot',async()=>{
+  const sample=await setup();
+  const snapshot=structuredClone(sample.card._data);sample.close();
+  for(const style of ['classic','hive']){
+    const h=await setup({layout:'mini',thermostat_style:style,entry_id:'entry',zone_id:snapshot.zones[1].id});
+    try{
+      const assertCompact=()=>{
+        assert.equal(h.root.querySelector('.header,.nav,.preview-banner'),null);
+        assert.equal(h.root.querySelector('[data-action="nav"]'),null);
+      };
+      assertCompact();assert.ok(h.root.querySelector('.mini-placeholder[aria-busy="true"]'));
+      let receive;
+      h.card.hass={connection:{subscribeMessage:async cb=>{receive=cb;return()=>{};}}};
+      await settle();assertCompact();assert.ok(h.root.querySelector('.mini-placeholder'));
+      receive({...snapshot,available:true});assertCompact();
+      assert.equal(h.root.querySelector('.mini-placeholder'),null);
+      assert.match(h.root.textContent,new RegExp(snapshot.zones[1].name));
+      assert.doesNotMatch(h.root.textContent,new RegExp(snapshot.zones[0].name));
+      receive({...snapshot,available:true,zones:[]});assertCompact();
+      assert.match(h.root.textContent,/Heating zone unavailable/);
+    }finally{h.close();}
+  }
+});
+
+test('mini connection errors stay compact and visible, while full cards keep their navigation',async()=>{
+  const h=await setup({layout:'mini',entry_id:'entry'});
+  try{
+    h.card.hass={connection:{subscribeMessage:async()=>{throw Error('offline');}}};
+    await settle();
+    assert.match(h.root.textContent,/Cannot connect to the scheduler/);
+    assert.equal(h.root.querySelector('.nav'),null);
+    assert.equal(h.root.querySelector('.mini-placeholder').getAttribute('aria-busy'),'false');
+  }finally{h.close();}
+  const full=await setup({entry_id:'entry'});
+  try{assert.ok(full.root.querySelector('.nav'));}finally{full.close();}
+});
 test('receiver tools require a live admin and remain absent from existing integrations and mini cards',async()=>{
   const h=await setup();try{
     h.card._view='settings';h.card._render();assert.equal(h.root.querySelector('[data-action="receiver-read"]'),null);

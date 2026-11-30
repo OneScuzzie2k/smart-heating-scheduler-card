@@ -19,6 +19,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
 .mini-head{height:44px;display:flex;align-items:center;position:relative;justify-content:center;padding:0 24px}
 .mini h2{font-size:16px;line-height:1.25;font-weight:400;letter-spacing:0;text-align:center}
 .mini h2 a{color:inherit;text-decoration:none}
+.mini-placeholder{min-height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;border-radius:var(--ha-card-border-radius,18px);background:var(--shs-bg);text-align:center}.mini-placeholder p{color:var(--shs-muted)}
 .mini-more{position:absolute;right:-8px;top:0;border:0;background:transparent;padding:0;width:36px;min-height:44px;color:var(--shs-muted);font-size:25px;font-weight:400}
 .mini .ring{max-width:240px;width:100%;margin:4px auto -14px;aspect-ratio:1;gap:5px}
 .mini .ring:before{display:none}

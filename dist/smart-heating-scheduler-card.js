@@ -603,6 +603,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
 .mini-head{height:44px;display:flex;align-items:center;position:relative;justify-content:center;padding:0 24px}
 .mini h2{font-size:16px;line-height:1.25;font-weight:400;letter-spacing:0;text-align:center}
 .mini h2 a{color:inherit;text-decoration:none}
+.mini-placeholder{min-height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;border-radius:var(--ha-card-border-radius,18px);background:var(--shs-bg);text-align:center}.mini-placeholder p{color:var(--shs-muted)}
 .mini-more{position:absolute;right:-8px;top:0;border:0;background:transparent;padding:0;width:36px;min-height:44px;color:var(--shs-muted);font-size:25px;font-weight:400}
 .mini .ring{max-width:240px;width:100%;margin:4px auto -14px;aspect-ratio:1;gap:5px}
 .mini .ring:before{display:none}
@@ -820,7 +821,12 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
     },
     _mini() {
       const z = this._miniZone();
-      if (!z) return `<div class="wrap mini"><h2>Heating zone unavailable</h2><p>Choose a valid zone in the card editor.</p></div>`;
+      if (!z) {
+        const loading = !this._data && !!this._config.entry_id;
+        const title = loading ? "Loading heating\u2026" : this._data ? "Heating zone unavailable" : "Connect your scheduler";
+        const detail = this._error || (loading ? this._status === "reconnecting" ? "Reconnecting to scheduler\u2026" : "Waiting for scheduler\u2026" : this._data ? "Choose a valid zone in the card editor." : "Choose the Smart Heating Scheduler entry in the card editor.");
+        return `<section class="mini mini-placeholder" aria-busy="${loading && !this._error}" role="status"><h2>${escapeHTML(this._config.title || title)}</h2><p>${escapeHTML(detail)}</p></section>`;
+      }
       if (this._config.thermostat_style === "hive") return `<div class="hive-mini">${this._hiveTile(z, true)}${this._error ? `<p class="error" role="alert">${escapeHTML(this._error)}</p>` : ""}<span class="mini-sr" role="status">${escapeHTML(this._message || "")}</span></div>${this._modal()}`;
       const p = z.smart?.policy, helper = this._hass?.states?.[p?.duration_helper]?.attributes;
       const max = Math.min(p?.boost_max_minutes || 120, helper?.max || 1440), min = Math.max(1, helper?.min || 1), durationStep = helper?.step || 1;
@@ -1839,12 +1845,13 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
       if (this._dialog && active && !active.closest(".modal")) this._returnFocus = focus;
       const restoreFocus = !this._dialog && active?.closest(".modal") ? this._returnFocus : focus;
       let content = "";
-      if (!this._data?.zones?.length) content = `<div class="empty"><div class="empty-icon" aria-hidden="true">\u2668\uFE0E</div><h2>${this._data ? "No heating zones available" : "Connect your scheduler"}</h2><p>${this._data ? "Add a heating zone below, or check your entity permissions." : "Choose the Smart Heating Scheduler entry in the card editor. Existing heating controls are unchanged."}</p>${this._status === "connecting" ? '<span class="badge">Connecting\u2026</span>' : ""}${this._data ? this._addZoneShortcut() : ""}</div>`;
+      if (this._config.layout === "mini") content = this._mini();
+      else if (!this._data?.zones?.length) content = `<div class="empty"><div class="empty-icon" aria-hidden="true">\u2668\uFE0E</div><h2>${this._data ? "No heating zones available" : "Connect your scheduler"}</h2><p>${this._data ? "Add a heating zone below, or check your entity permissions." : "Choose the Smart Heating Scheduler entry in the card editor. Existing heating controls are unchanged."}</p>${this._status === "connecting" ? '<span class="badge">Connecting\u2026</span>' : ""}${this._data ? this._addZoneShortcut() : ""}</div>`;
       else {
         this._zoneId = this._zone().id;
         content = this[`_${this._view}`]();
       }
-      this.shadowRoot.innerHTML = this._config.layout === "mini" && this._data?.zones?.length ? `<style>${styles}</style>${this._mini()}` : `<style>${styles}</style><div class="wrap"><div class="header"><div class="brand"><span class="brand-icon" aria-hidden="true">\u2668\uFE0E</span><div><h1>${escapeHTML(this._config.title)}</h1><p>Comfort, on your schedule.</p></div></div><span class="badge"><span class="dot" aria-hidden="true"></span>${this._config.demo ? "Design preview" : this._data?.observe_only === false ? "Heating control" : "Observe only"}</span></div><div class="preview-banner"><strong>${this._config.demo ? "Sample data" : this._data?.observe_only === false ? "Heating control enabled" : "Heating controls unchanged"}</strong> \xB7 ${this._config.demo ? "Disconnected from Home Assistant" : this._status === "connected" ? "Connected to scheduler" : this._status === "reconnecting" ? "Reconnecting\u2026" : "Waiting for scheduler"}</div><nav class="nav" aria-label="Heating views">${Object.entries(VIEWS).map(([key, [icon, name]]) => `<button type="button" data-action="nav" data-view="${key}" aria-current="${key === this._view ? "page" : "false"}"><span class="nav-icon" aria-hidden="true">${icon}</span><span class="nav-label">${name}</span><span class="nav-mobile-label">${{ dashboard: "Home", schedules: "Planner", automation: "Rules" }[key] || name}</span></button>`).join("")}</nav>${this._error ? `<div class="error" role="alert">${escapeHTML(this._error)}</div>` : ""}${this._message ? `<div class="success" role="status">${escapeHTML(this._message)}</div>` : ""}<main ${this._saving ? 'aria-busy="true"' : ""}>${content}</main></div>${this._modal()}`;
+      this.shadowRoot.innerHTML = this._config.layout === "mini" ? `<style>${styles}</style>${content}` : `<style>${styles}</style><div class="wrap"><div class="header"><div class="brand"><span class="brand-icon" aria-hidden="true">\u2668\uFE0E</span><div><h1>${escapeHTML(this._config.title)}</h1><p>Comfort, on your schedule.</p></div></div><span class="badge"><span class="dot" aria-hidden="true"></span>${this._config.demo ? "Design preview" : this._data?.observe_only === false ? "Heating control" : "Observe only"}</span></div><div class="preview-banner"><strong>${this._config.demo ? "Sample data" : this._data?.observe_only === false ? "Heating control enabled" : "Heating controls unchanged"}</strong> \xB7 ${this._config.demo ? "Disconnected from Home Assistant" : this._status === "connected" ? "Connected to scheduler" : this._status === "reconnecting" ? "Reconnecting\u2026" : "Waiting for scheduler"}</div><nav class="nav" aria-label="Heating views">${Object.entries(VIEWS).map(([key, [icon, name]]) => `<button type="button" data-action="nav" data-view="${key}" aria-current="${key === this._view ? "page" : "false"}"><span class="nav-icon" aria-hidden="true">${icon}</span><span class="nav-label">${name}</span><span class="nav-mobile-label">${{ dashboard: "Home", schedules: "Planner", automation: "Rules" }[key] || name}</span></button>`).join("")}</nav>${this._error ? `<div class="error" role="alert">${escapeHTML(this._error)}</div>` : ""}${this._message ? `<div class="success" role="status">${escapeHTML(this._message)}</div>` : ""}<main ${this._saving ? 'aria-busy="true"' : ""}>${content}</main></div>${this._modal()}`;
       if (this._dialog) {
         const background = this.shadowRoot.querySelector(".wrap,.hive-mini,.mini");
         if (background) {

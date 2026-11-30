@@ -73,7 +73,12 @@ export const miniUI = {
   },
   _mini() {
     const z=this._miniZone();
-    if(!z)return `<div class="wrap mini"><h2>Heating zone unavailable</h2><p>Choose a valid zone in the card editor.</p></div>`;
+    if(!z){
+      const loading=!this._data&&!!this._config.entry_id;
+      const title=loading?'Loading heating…':this._data?'Heating zone unavailable':'Connect your scheduler';
+      const detail=this._error||(loading?(this._status==='reconnecting'?'Reconnecting to scheduler…':'Waiting for scheduler…'):this._data?'Choose a valid zone in the card editor.':'Choose the Smart Heating Scheduler entry in the card editor.');
+      return `<section class="mini mini-placeholder" aria-busy="${loading&&!this._error}" role="status"><h2>${e(this._config.title||title)}</h2><p>${e(detail)}</p></section>`;
+    }
     if(this._config.thermostat_style==='hive')return `<div class="hive-mini">${this._hiveTile(z,true)}${this._error?`<p class="error" role="alert">${e(this._error)}</p>`:''}<span class="mini-sr" role="status">${e(this._message||'')}</span></div>${this._modal()}`;
     const p=z.smart?.policy, helper=this._hass?.states?.[p?.duration_helper]?.attributes;
     const max=Math.min(p?.boost_max_minutes||120,helper?.max||1440), min=Math.max(1,helper?.min||1), durationStep=helper?.step||1;
