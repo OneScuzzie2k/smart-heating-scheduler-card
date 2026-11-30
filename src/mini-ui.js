@@ -1,4 +1,5 @@
 import {escapeHTML as e, remainingText} from './model.js';
+import {readMiniDisplay} from './mini-cache.js';
 
 export function dialTemperature(limits,x,y,rect,unit='°C') {
   if(!rect.width||!rect.height||![x,y].every(Number.isFinite))return null;
@@ -75,6 +76,7 @@ export const miniUI = {
     const z=this._miniZone();
     if(!z){
       const loading=!this._data&&!!this._config.entry_id;
+      if(loading&&!this._error)return this._miniInitial();
       const title=loading?'Loading heating…':this._data?'Heating zone unavailable':'Connect your scheduler';
       const detail=this._error||(loading?(this._status==='reconnecting'?'Reconnecting to scheduler…':'Waiting for scheduler…'):this._data?'Choose a valid zone in the card editor.':'Choose the Smart Heating Scheduler entry in the card editor.');
       return `<section class="mini mini-placeholder" aria-busy="${loading&&!this._error}" role="status"><h2>${e(this._config.title||title)}</h2><p>${e(detail)}</p></section>`;
@@ -99,5 +101,12 @@ export const miniUI = {
       <div class="mini-boost" data-smart-zone="${e(z.id)}"><input type="hidden" data-boost="target" value="${e(p?.boost_target??'')}"><label class="mini-slider"><span class="mini-boost-label"><span class="mini-timer" aria-hidden="true">◴</span><span>Boost time<output data-mini-minutes>${z.boost.active?e(remainingText(z.boost.until,this._now())):e(duration)+' minutes'}</output></span></span><input type="range" data-boost="minutes" aria-label="Boost duration" min="${min}" max="${max}" step="${durationStep}" value="${e(duration)}" ${boostRestricted||z.boost.active||p?.boost_owner==='external'&&!p.duration_helper?'disabled':''}></label></div>
       <button type="button" class="mini-boost-button" data-action="smart-${z.boost.active?'boost-cancel':'boost-start'}" data-zone="${e(z.id)}" ${boostDisabled?'disabled':''}>${flame}${z.boost.active?'Stop boost':'Boost'}</button>
       ${this._error?`<p class="error" role="alert">${e(this._error)}</p>`:''}<span class="mini-sr" role="status">${e(this._message||'')}</span></section>${this._modal()}`;
+  },
+  _miniInitial() {
+    const cached=readMiniDisplay(this),title=e(this._config.title||cached?.name||'Heating');
+    const caption=cached?'Last known readings':'Room temperature';
+    const ring=`<svg class="mini-arc" viewBox="0 0 200 200" aria-hidden="true"><circle class="arc-track" cx="100" cy="100" r="85" stroke-dasharray="400.553 534.071"/></svg>`;
+    if(this._config.thermostat_style==='hive')return `<div class="hive-mini"><section class="hive-thermostat hive-compact mini-initial" aria-busy="true" aria-label="${title} thermostat"><header class="hive-head"><div class="hive-title"><span class="hive-icon" aria-hidden="true">♨</span><h2>${title}</h2></div><span class="hive-badge" aria-hidden="true">—</span></header><div class="ring mini-dial hive-dial">${ring}<div class="hive-current">${cached?e(this._temp(cached.current_temperature,'')):'—'}<sup>${e(cached?.unit||'')}</sup></div><div class="hive-activity">Target ${cached?e(this._temp(cached.device_target,cached.unit)):'—'}</div><div class="hive-room-label">${caption}</div></div><div class="hive-modes" role="group" aria-label="Heating mode"><button disabled>Schedule</button><button disabled>Manual</button><button disabled>Off</button></div><div class="hive-footer"><button class="hive-boost" disabled>♨ Boost</button><span class="hive-more">More ›</span></div><div class="hive-context" role="status">${cached?'Last known readings':''}</div></section></div>`;
+    return `<section class="mini mini-initial" aria-busy="true" aria-label="${title} mini thermostat"><div class="mini-thermostat"><header class="mini-head"><h2>${title}</h2></header><div class="ring mini-dial">${ring}<span class="mini-caption">${caption}</span><div class="reading">${cached?e(this._temp(cached.device_target,cached.unit)):'—'}</div><span class="mini-room">${cached?e(this._temp(cached.current_temperature,cached.unit)):'—'}</span></div></div><div class="mini-boost"><label class="mini-slider">Boost time<input type="range" aria-label="Boost duration" disabled></label></div><button class="mini-boost-button" disabled>Boost</button></section>`;
   }
 };

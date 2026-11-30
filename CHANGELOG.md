@@ -1,3 +1,9 @@
+# 0.6.0-dev.10 — immediate thermostat display
+
+- Draw the thermostat layout immediately instead of a waiting screen.
+- Briefly show the signed-in user's last known readings from this browser tab while fresh data arrives. Display cache expires after 30 minutes and contains no schedules, people, history or permissions.
+- Keep controls disabled until the live snapshot arrives; connection failures remain visible.
+
 # 0.6.0-dev.9 — compact dashboard loading
 
 - Keep mini dashboard cards compact while connecting, loading or reporting missing zones. Prevent the full scheduler interface flashing before the thermostat appears.

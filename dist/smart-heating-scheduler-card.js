@@ -713,6 +713,43 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
     }
   };
 
+  // src/mini-cache.js
+  var MAX_AGE = 30 * 60 * 1e3;
+  function cacheStorageKey(card) {
+    if (card._config?.demo || !card._config?.entry_id || !card._hass?.user?.id) return null;
+    return `shs-mini-v1:${card._hass.user.id}:${card._config.entry_id}`;
+  }
+  function saveMiniDisplay(card) {
+    const cacheKey = cacheStorageKey(card);
+    if (!cacheKey) return;
+    try {
+      const zones = card._data.zones.map((z) => ({
+        id: z.id,
+        name: z.name,
+        unit: z.unit,
+        limits: z.limits,
+        current_temperature: z.current_temperature,
+        device_target: z.device_target
+      }));
+      sessionStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), zones }));
+    } catch {
+    }
+  }
+  function readMiniDisplay(card) {
+    const cacheKey = cacheStorageKey(card);
+    if (!cacheKey) return null;
+    try {
+      const data = JSON.parse(sessionStorage.getItem(cacheKey));
+      if (!data || !Number.isFinite(data.at) || Date.now() - data.at < 0 || Date.now() - data.at > MAX_AGE || !Array.isArray(data.zones)) return null;
+      const zone = card._config.zone_id ? data.zones.find((z) => z.id === card._config.zone_id) : data.zones[0];
+      if (!zone || typeof zone.id !== "string" || typeof zone.name !== "string" || typeof zone.unit !== "string" || !zone.limits || !Number.isFinite(zone.limits.minimum) || !Number.isFinite(zone.limits.maximum) || zone.limits.maximum <= zone.limits.minimum) return null;
+      if (![zone.current_temperature, zone.device_target].every((v) => v == null || Number.isFinite(v))) return null;
+      return zone;
+    } catch {
+      return null;
+    }
+  }
+
   // src/mini-ui.js
   function dialTemperature(limits, x, y, rect, unit = "\xB0C") {
     if (!rect.width || !rect.height || ![x, y].every(Number.isFinite)) return null;
@@ -823,6 +860,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
       const z = this._miniZone();
       if (!z) {
         const loading = !this._data && !!this._config.entry_id;
+        if (loading && !this._error) return this._miniInitial();
         const title = loading ? "Loading heating\u2026" : this._data ? "Heating zone unavailable" : "Connect your scheduler";
         const detail = this._error || (loading ? this._status === "reconnecting" ? "Reconnecting to scheduler\u2026" : "Waiting for scheduler\u2026" : this._data ? "Choose a valid zone in the card editor." : "Choose the Smart Heating Scheduler entry in the card editor.");
         return `<section class="mini mini-placeholder" aria-busy="${loading && !this._error}" role="status"><h2>${escapeHTML(this._config.title || title)}</h2><p>${escapeHTML(detail)}</p></section>`;
@@ -847,6 +885,13 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
       <div class="mini-boost" data-smart-zone="${escapeHTML(z.id)}"><input type="hidden" data-boost="target" value="${escapeHTML(p?.boost_target ?? "")}"><label class="mini-slider"><span class="mini-boost-label"><span class="mini-timer" aria-hidden="true">\u25F4</span><span>Boost time<output data-mini-minutes>${z.boost.active ? escapeHTML(remainingText(z.boost.until, this._now())) : escapeHTML(duration) + " minutes"}</output></span></span><input type="range" data-boost="minutes" aria-label="Boost duration" min="${min}" max="${max}" step="${durationStep}" value="${escapeHTML(duration)}" ${boostRestricted || z.boost.active || p?.boost_owner === "external" && !p.duration_helper ? "disabled" : ""}></label></div>
       <button type="button" class="mini-boost-button" data-action="smart-${z.boost.active ? "boost-cancel" : "boost-start"}" data-zone="${escapeHTML(z.id)}" ${boostDisabled ? "disabled" : ""}>${flame}${z.boost.active ? "Stop boost" : "Boost"}</button>
       ${this._error ? `<p class="error" role="alert">${escapeHTML(this._error)}</p>` : ""}<span class="mini-sr" role="status">${escapeHTML(this._message || "")}</span></section>${this._modal()}`;
+    },
+    _miniInitial() {
+      const cached = readMiniDisplay(this), title = escapeHTML(this._config.title || cached?.name || "Heating");
+      const caption = cached ? "Last known readings" : "Room temperature";
+      const ring = `<svg class="mini-arc" viewBox="0 0 200 200" aria-hidden="true"><circle class="arc-track" cx="100" cy="100" r="85" stroke-dasharray="400.553 534.071"/></svg>`;
+      if (this._config.thermostat_style === "hive") return `<div class="hive-mini"><section class="hive-thermostat hive-compact mini-initial" aria-busy="true" aria-label="${title} thermostat"><header class="hive-head"><div class="hive-title"><span class="hive-icon" aria-hidden="true">\u2668</span><h2>${title}</h2></div><span class="hive-badge" aria-hidden="true">\u2014</span></header><div class="ring mini-dial hive-dial">${ring}<div class="hive-current">${cached ? escapeHTML(this._temp(cached.current_temperature, "")) : "\u2014"}<sup>${escapeHTML(cached?.unit || "")}</sup></div><div class="hive-activity">Target ${cached ? escapeHTML(this._temp(cached.device_target, cached.unit)) : "\u2014"}</div><div class="hive-room-label">${caption}</div></div><div class="hive-modes" role="group" aria-label="Heating mode"><button disabled>Schedule</button><button disabled>Manual</button><button disabled>Off</button></div><div class="hive-footer"><button class="hive-boost" disabled>\u2668 Boost</button><span class="hive-more">More \u203A</span></div><div class="hive-context" role="status">${cached ? "Last known readings" : ""}</div></section></div>`;
+      return `<section class="mini mini-initial" aria-busy="true" aria-label="${title} mini thermostat"><div class="mini-thermostat"><header class="mini-head"><h2>${title}</h2></header><div class="ring mini-dial">${ring}<span class="mini-caption">${caption}</span><div class="reading">${cached ? escapeHTML(this._temp(cached.device_target, cached.unit)) : "\u2014"}</div><span class="mini-room">${cached ? escapeHTML(this._temp(cached.current_temperature, cached.unit)) : "\u2014"}</span></div></div><div class="mini-boost"><label class="mini-slider">Boost time<input type="range" aria-label="Boost duration" disabled></label></div><button class="mini-boost-button" disabled>Boost</button></section>`;
     }
   };
 
@@ -1378,6 +1423,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
         this._connect();
       }
       if (this._config?.theme === "auto") this._applyTheme();
+      if (this._config?.layout === "mini" && !this._data) this._render();
     }
     connectedCallback() {
       window.addEventListener("beforeunload", this._beforeUnload);
@@ -1459,6 +1505,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
         if (this._draft && !data.zones.some((z) => z.id === this._zoneId)) throw Error("The edited zone is no longer available. Your draft has been kept.");
         this._data = data;
         this._status = "connected";
+        saveMiniDisplay(this);
         if (!this._zoneId || !data.zones.some((z) => z.id === this._zoneId)) {
           if (this._draft) throw Error("The edited zone is no longer available. Copy any unsaved values before closing.");
           this._zoneId = data.zones[0]?.id;

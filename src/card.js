@@ -5,6 +5,7 @@ import {insightsUI, demoInsights} from './insights-ui.js';
 import {styles} from './styles.js';
 import {occupancyUI} from './occupancy-ui.js';
 import {miniUI} from './mini-ui.js';
+import {saveMiniDisplay} from './mini-cache.js';
 import {hiveUI} from './hive-ui.js';
 import {smartUI, defaultSmart, resolveDemo} from './smart-ui.js';
 
@@ -99,6 +100,7 @@ export class SmartHeatingSchedulerCard extends HTMLElement {
     this._hass = value;
     if (changed && this.isConnected) { this._stop(); this._connect(); }
     if (this._config?.theme === 'auto') this._applyTheme();
+    if(this._config?.layout==='mini'&&!this._data)this._render();
   }
   connectedCallback() {
     window.addEventListener('beforeunload', this._beforeUnload);
@@ -142,6 +144,7 @@ export class SmartHeatingSchedulerCard extends HTMLElement {
       for (const zone of data.zones) validateWeek(zone.week, zone.limits);
       if (this._draft && !data.zones.some(z => z.id === this._zoneId)) throw Error('The edited zone is no longer available. Your draft has been kept.');
       this._data = data; this._status = 'connected';
+      saveMiniDisplay(this);
       if (!this._zoneId || !data.zones.some(z => z.id === this._zoneId)) {
         if (this._draft) throw Error('The edited zone is no longer available. Copy any unsaved values before closing.');
         this._zoneId = data.zones[0]?.id;

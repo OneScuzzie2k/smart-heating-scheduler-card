@@ -22,10 +22,11 @@ test('mini cards keep their layout while waiting for their first live snapshot',
         assert.equal(h.root.querySelector('.header,.nav,.preview-banner'),null);
         assert.equal(h.root.querySelector('[data-action="nav"]'),null);
       };
-      assertCompact();assert.ok(h.root.querySelector('.mini-placeholder[aria-busy="true"]'));
+      assertCompact();assert.ok(h.root.querySelector('.mini-initial[aria-busy="true"]'));
+      assert.doesNotMatch(h.root.textContent,/Waiting for scheduler|Loading heating/);
       let receive;
       h.card.hass={connection:{subscribeMessage:async cb=>{receive=cb;return()=>{};}}};
-      await settle();assertCompact();assert.ok(h.root.querySelector('.mini-placeholder'));
+      await settle();assertCompact();assert.ok(h.root.querySelector('.mini-initial'));
       receive({...snapshot,available:true});assertCompact();
       assert.equal(h.root.querySelector('.mini-placeholder'),null);
       assert.match(h.root.textContent,new RegExp(snapshot.zones[1].name));
@@ -34,6 +35,52 @@ test('mini cards keep their layout while waiting for their first live snapshot',
       assert.match(h.root.textContent,/Heating zone unavailable/);
     }finally{h.close();}
   }
+});
+
+test('mini cards restore only this user and zone last readings and wait for live permissions',async()=>{
+  const h=await setup({layout:'mini',thermostat_style:'hive',entry_id:'entry',zone_id:'room'});
+  try{
+    const cacheKey='shs-mini-v1:alice:entry';
+    const cached={at:Date.now(),zones:[{id:'other',name:'Other zone',unit:'°C',limits:{minimum:16,maximum:32},current_temperature:27,device_target:28},{id:'room',name:'Bedroom',unit:'°C',limits:{minimum:16,maximum:32},current_temperature:19.5,device_target:20}]};
+    h.dom.window.sessionStorage.setItem(cacheKey,JSON.stringify(cached));
+    h.card.hass={user:{id:'alice'}};
+    assert.match(h.root.textContent,/19\.5/);assert.match(h.root.textContent,/20\.0/);
+    assert.match(h.root.textContent,/Last known readings/);assert.doesNotMatch(h.root.textContent,/Other zone|27\.0/);
+    assert.ok([...h.root.querySelectorAll('button')].every(b=>b.disabled));
+    assert.equal(h.card._canEdit(),false);assert.equal(h.card._canBoost(),false);
+    h.card.hass={user:{id:'bob'}};assert.doesNotMatch(h.root.textContent,/19\.5|Last known readings/);
+    h.card.hass={user:{id:'alice'}};assert.match(h.root.textContent,/19\.5/);
+    cached.at=Date.now()-31*60*1000;h.dom.window.sessionStorage.setItem(cacheKey,JSON.stringify(cached));h.card._render();
+    assert.doesNotMatch(h.root.textContent,/19\.5|Last known readings/);
+    h.dom.window.sessionStorage.setItem(cacheKey,'invalid json');h.card._render();assert.ok(h.root.querySelector('.mini-initial'));
+  }finally{h.close();}
+});
+
+test('live snapshots replace initial readings and cache no schedules, identities or permissions',async()=>{
+  const sample=await setup(),snapshot=structuredClone(sample.card._data);sample.close();
+  for(const style of ['hive','classic']){
+    const h=await setup({layout:'mini',thermostat_style:style,entry_id:'entry',zone_id:snapshot.zones[0].id});
+    try{
+      let receive;h.card.hass={user:{id:'alice'},connection:{subscribeMessage:async cb=>{receive=cb;return()=>{};}}};
+      await settle();receive({...snapshot,available:true});
+      assert.equal(h.root.querySelector('.mini-initial'),null);
+      const cached=JSON.parse(h.dom.window.sessionStorage.getItem('shs-mini-v1:alice:entry'));
+      assert.deepEqual(Object.keys(cached.zones[0]).sort(),['current_temperature','device_target','id','limits','name','unit']);
+      assert.equal(cached.zones[0].current_temperature,snapshot.zones[0].current_temperature);
+      h.card._data=null;h.card._status='waiting';h.card._render();assert.match(h.root.textContent,/Last known readings/);
+      receive({...snapshot,available:true,zones:[]});assert.match(h.root.textContent,/Heating zone unavailable/);
+      assert.deepEqual(JSON.parse(h.dom.window.sessionStorage.getItem('shs-mini-v1:alice:entry')).zones,[]);
+    }finally{h.close();}
+  }
+});
+
+test('disabled browser storage still renders the immediate thermostat shell and receives live data',async()=>{
+  const h=await setup({layout:'mini',entry_id:'entry'}),sample=await setup();
+  try{
+    Object.defineProperty(h.dom.window,'sessionStorage',{get(){throw Error('Storage blocked');}});
+    h.card.hass={user:{id:'alice'}};assert.ok(h.root.querySelector('.mini-initial'));
+    h.card._receive({...structuredClone(sample.card._data),available:true});assert.equal(h.root.querySelector('.mini-initial'),null);
+  }finally{h.close();sample.close();}
 });
 
 test('mini connection errors stay compact and visible, while full cards keep their navigation',async()=>{
