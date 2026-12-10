@@ -656,7 +656,8 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
 .hive-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}.hive-title{display:flex;align-items:center;gap:10px;min-width:0}.hive-title h2{font-size:17px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}.hive-icon{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:12px;color:var(--mini-accent);background:color-mix(in srgb,var(--mini-accent) 12%,transparent)}.hive-icon svg{width:25px;height:25px}.hive-badge{flex:none;border-radius:24px;background:var(--shs-panel2);color:var(--shs-muted);padding:5px 9px;font-size:12px;white-space:nowrap}.hive-warm{color:var(--mini-accent);background:color-mix(in srgb,var(--mini-accent) 12%,transparent)}
 .hive-dial{max-width:300px;margin:16px auto -2px;gap:0}.hive-dial:before{display:none}.hive-dial .mini-arc circle{stroke-width:10}.hive-dial .arc-value{stroke:var(--mini-accent)}.hive-dial .dial-thumb:after{width:17px;height:17px;left:calc(50% - 8.5px);top:calc(7.5% - 8.5px);border:3px solid var(--shs-ink);background:var(--shs-panel)}.hive-current{font-size:clamp(42px,18cqw,66px);font-weight:300;letter-spacing:-2px;line-height:1.15}.hive-current sup{font-size:17px;letter-spacing:0;vertical-align:top;display:inline-block;margin-top:8px;color:var(--shs-muted)}.hive-activity{font-size:14px;line-height:1.5;color:var(--mini-accent);margin-top:6px}.hive-room-label{font-size:11px;color:var(--shs-muted);margin-top:5px}.hive-off .hive-activity{color:var(--shs-muted)}.hive-off .arc-value,.hive-off .dial-thumb{visibility:hidden}
 .hive-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;background:var(--shs-panel2);border-radius:12px;padding:4px}.hive-modes button{border:0;background:transparent;border-radius:9px;padding:8px 3px;min-width:0;font-size:14px;color:var(--shs-muted);font-weight:400}.hive-modes button[aria-pressed=true]{background:var(--shs-panel);box-shadow:0 1px 4px #0001;color:var(--shs-ink);font-weight:600}.hive-footer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:13px}.hive-boost{border:0;background:color-mix(in srgb,var(--mini-accent) 12%,var(--shs-panel));color:var(--mini-accent);font-size:13px;font-weight:500;padding:10px 6px;white-space:normal;min-width:0}.hive-more{display:flex;align-items:center;justify-content:center;text-decoration:none;border:0;background:transparent;color:var(--shs-muted);font-size:13px;font-weight:400;padding:8px 3px 8px 9px}.hive-more span{font-size:20px;margin-left:5px}.hive-context{height:32px;display:flex;align-items:end;justify-content:center;font-size:11px;color:var(--shs-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hive-mini{container-type:inline-size}.hive-compact{padding:16px}.hive-compact .hive-dial{max-width:270px}.hive-compact .hive-title h2{font-size:15px}.hive-compact .hive-icon{width:32px;height:32px}.hive-compact .hive-icon svg{width:22px;height:22px}@container(max-width:285px){.hive-compact{padding:10px}.hive-compact .hive-icon{display:none}.hive-compact .hive-title h2{font-size:14px}.hive-compact .hive-modes button{font-size:11px;padding:8px 0}.hive-compact .hive-activity{font-size:12px}.hive-compact .hive-footer{gap:3px}.hive-compact .hive-boost{font-size:11px}.hive-compact .hive-badge{font-size:10px}}
-.mini-dial.hive-dial{touch-action:pan-y pinch-zoom;cursor:pointer}
+.mini-dial.hive-dial{touch-action:pan-y pinch-zoom;cursor:default}
+.hive-adjust{position:relative;display:flex;justify-content:center;gap:12px;margin:-28px 0 8px;touch-action:pan-y pinch-zoom}.hive-adjust button{width:44px;height:44px;min-height:44px;border-radius:50%;padding:0;font-size:24px;line-height:1;touch-action:pan-y pinch-zoom}
 `;
 
   // src/occupancy-ui.js
@@ -839,11 +840,6 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
     _miniDialKey(event) {
       const z = event.target.dataset.miniDial ? this._zoneFor(event.target.dataset.miniDial) : this._miniZone();
       if (!event.target.matches("[data-mini-dial]") || !this._miniCanSet(z)) return;
-      if (this._config.thermostat_style === "hive" && ["Enter", " "].includes(event.key)) {
-        event.preventDefault();
-        void this._hiveAction("target", { zone: z.id });
-        return;
-      }
       const step = z.limits.step || (z.unit === "\xB0F" ? 1 : 0.5), current = Number(this._miniTarget ?? z.device_target ?? z.limits.minimum);
       const offsets = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step, PageUp: step * 10, PageDown: -step * 10 };
       let value = event.key === "Home" ? z.limits.minimum : event.key === "End" ? z.limits.maximum : current + offsets[event.key];
@@ -916,7 +912,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
       const cached = readMiniDisplay(this), title = escapeHTML(this._config.title || cached?.name || "Heating");
       const caption = cached?.fromEntity ? "Connecting controls\u2026" : cached ? "Last known readings" : "Room temperature";
       const ring = `<svg class="mini-arc" viewBox="0 0 200 200" aria-hidden="true"><circle class="arc-track" cx="100" cy="100" r="85" stroke-dasharray="400.553 534.071"/></svg>`;
-      if (this._config.thermostat_style === "hive") return `<div class="hive-mini"><section class="hive-thermostat hive-compact mini-initial" aria-busy="true" aria-label="${title} thermostat"><header class="hive-head"><div class="hive-title"><span class="hive-icon" aria-hidden="true">\u2668</span><h2>${title}</h2></div><span class="hive-badge" aria-hidden="true">\u2014</span></header><div class="ring mini-dial hive-dial">${ring}<div class="hive-current">${cached ? escapeHTML(this._temp(cached.current_temperature, "")) : "\u2014"}<sup>${escapeHTML(cached?.unit || "")}</sup></div><div class="hive-activity">Target ${cached ? escapeHTML(this._temp(cached.device_target, cached.unit)) : "\u2014"}</div><div class="hive-room-label">${caption}</div></div><div class="hive-modes" role="group" aria-label="Heating mode"><button disabled>Schedule</button><button disabled>Manual</button><button disabled>Off</button></div><div class="hive-footer"><button class="hive-boost" disabled>\u2668 Boost</button><span class="hive-more">More \u203A</span></div><div class="hive-context" role="status">${cached ? caption : ""}</div></section></div>`;
+      if (this._config.thermostat_style === "hive") return `<div class="hive-mini"><section class="hive-thermostat hive-compact mini-initial" aria-busy="true" aria-label="${title} thermostat"><header class="hive-head"><div class="hive-title"><span class="hive-icon" aria-hidden="true">\u2668</span><h2>${title}</h2></div><span class="hive-badge" aria-hidden="true">\u2014</span></header><div class="ring mini-dial hive-dial">${ring}<div class="hive-current">${cached ? escapeHTML(this._temp(cached.current_temperature, "")) : "\u2014"}<sup>${escapeHTML(cached?.unit || "")}</sup></div><div class="hive-activity">Target ${cached ? escapeHTML(this._temp(cached.device_target, cached.unit)) : "\u2014"}</div><div class="hive-room-label">${caption}</div></div><div class="hive-adjust" role="group" aria-label="Target temperature"><button type="button" disabled aria-label="Decrease target temperature">\u2212</button><button type="button" disabled aria-label="Increase target temperature">+</button></div><div class="hive-modes" role="group" aria-label="Heating mode"><button disabled>Schedule</button><button disabled>Manual</button><button disabled>Off</button></div><div class="hive-footer"><button class="hive-boost" disabled>\u2668 Boost</button><span class="hive-more">More \u203A</span></div><div class="hive-context" role="status">${cached ? caption : ""}</div></section></div>`;
       return `<section class="mini mini-initial" aria-busy="true" aria-label="${title} mini thermostat"><div class="mini-thermostat"><header class="mini-head"><h2>${title}</h2></header><div class="ring mini-dial">${ring}<span class="mini-caption">${caption}</span><div class="reading">${cached ? escapeHTML(this._temp(cached.device_target, cached.unit)) : "\u2014"}</div><span class="mini-room">${cached ? escapeHTML(this._temp(cached.current_temperature, cached.unit)) : "\u2014"}</span></div></div><div class="mini-boost"><label class="mini-slider">Boost time<input type="range" aria-label="Boost duration" disabled></label></div><button class="mini-boost-button" disabled>Boost</button></section>`;
     }
   };
@@ -941,11 +937,12 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
       const href = this._config.dashboard_path?.startsWith("/") && !this._config.dashboard_path.startsWith("//") ? this._config.dashboard_path : null;
       return `<section class="hive-thermostat ${mode === "off" ? "hive-off" : ""} ${compact ? "hive-compact" : ""}" aria-label="${escapeHTML(z.name)} thermostat">
       <header class="hive-head"><div class="hive-title"><span class="hive-icon">${radiator}</span><h2>${escapeHTML(compact ? this._config.title || z.name : z.name)}</h2></div><span class="hive-badge ${boosting ? "hive-warm" : ""}" aria-label="Thermostat mode ${escapeHTML(label)}">${escapeHTML(label)}</span></header>
-      <div class="ring mini-dial hive-dial" data-mini-dial="${escapeHTML(z.id)}" data-action="hive-target" data-zone="${escapeHTML(z.id)}" role="slider" tabindex="${canSet ? "0" : "-1"}" aria-label="${escapeHTML(z.name)} target temperature dial" aria-valuemin="${z.limits.minimum}" aria-valuemax="${z.limits.maximum}" aria-valuenow="${escapeHTML(target ?? z.limits.minimum)}" aria-valuetext="${escapeHTML(this._temp(target, z.unit))}" aria-description="Room temperature ${escapeHTML(this._temp(z.current_temperature, z.unit))}. ${escapeHTML(activity)}. Tap or press Enter to set temperature." aria-disabled="${!canSet}" style="--fill:${fill}">
+      <div class="ring mini-dial hive-dial" data-mini-dial="${escapeHTML(z.id)}" role="slider" tabindex="${canSet ? "0" : "-1"}" aria-label="${escapeHTML(z.name)} target temperature dial" aria-valuemin="${z.limits.minimum}" aria-valuemax="${z.limits.maximum}" aria-valuenow="${escapeHTML(target ?? z.limits.minimum)}" aria-valuetext="${escapeHTML(this._temp(target, z.unit))}" aria-description="Room temperature ${escapeHTML(this._temp(z.current_temperature, z.unit))}. ${escapeHTML(activity)}. Use the minus and plus buttons or arrow keys to adjust the target." aria-disabled="${!canSet}" style="--fill:${fill}">
         <svg class="mini-arc" viewBox="0 0 200 200" aria-hidden="true"><circle class="arc-track" cx="100" cy="100" r="85" stroke-dasharray="400.553 534.071"/><circle class="arc-value" data-mini-arc="${escapeHTML(z.id)}" cx="100" cy="100" r="85" stroke-dasharray="${fill / 360 * 534.071} 534.071"/></svg><span class="dial-thumb" aria-hidden="true"></span>
         <div class="hive-current">${escapeHTML(this._temp(z.current_temperature, ""))}<sup>${escapeHTML(z.unit)}</sup></div>
-        <div class="hive-activity">${escapeHTML(activity)}${mode !== "off" ? ` \xB7 target <span data-mini-reading="${escapeHTML(z.id)}">${escapeHTML(this._temp(target, z.unit))}</span>` : ""}</div><div class="hive-room-label">${boosting ? "Boost \xB7 locked" : canSet ? "Tap to set temperature" : "Room temperature"}</div>
+        <div class="hive-activity">${escapeHTML(activity)}${mode !== "off" ? ` \xB7 target <span data-mini-reading="${escapeHTML(z.id)}">${escapeHTML(this._temp(target, z.unit))}</span>` : ""}</div><div class="hive-room-label">${boosting ? "Boost \xB7 locked" : "Room temperature"}</div>
       </div>
+      <div class="hive-adjust" role="group" aria-label="${escapeHTML(z.name)} target temperature"><button type="button" data-action="hive-step" data-zone="${escapeHTML(z.id)}" data-direction="down" aria-label="Decrease ${escapeHTML(z.name)} target temperature" ${!canSet || target <= z.limits.minimum ? "disabled" : ""}>\u2212</button><button type="button" data-action="hive-step" data-zone="${escapeHTML(z.id)}" data-direction="up" aria-label="Increase ${escapeHTML(z.name)} target temperature" ${!canSet || target >= z.limits.maximum ? "disabled" : ""}>+</button></div>
       <div class="hive-modes" role="group" aria-label="${escapeHTML(z.name)} heating mode">${[["schedule", "Schedule"], ["manual", "Manual"], ["off", "Off"]].map(([key, name]) => `<button type="button" data-action="${key === "schedule" ? "smart-resume" : "hive-mode"}" data-mode="${key}" data-zone="${escapeHTML(z.id)}" aria-pressed="${(mode === "boost" && z.receiver?.ownership?.lease ? "schedule" : mode) === key && !z.boost.active}" ${modeBlocked || z.boost.active && key !== "off" ? "disabled" : ""}>${name}</button>`).join("")}</div>
       <div class="hive-footer"><button type="button" class="hive-boost" data-action="${z.boost.active ? "smart-boost-cancel" : "hive-boost"}" data-zone="${escapeHTML(z.id)}" ${boostDisabled ? "disabled" : ""}>${z.boost.active ? compact ? "\xD7 Stop \xB7 " + escapeHTML(remainingText(z.boost.until, this._now()).replace(" min remaining", "m")) : "\xD7 Stop boost \xB7 " + escapeHTML(remainingText(z.boost.until, this._now())) : compact ? "\u2668 Boost " + escapeHTML(duration) + "m \xB7 " + escapeHTML(this._temp(boostTarget, "")) + "\xB0" : "\u2668 Boost " + escapeHTML(duration) + " min \xB7 " + escapeHTML(this._temp(boostTarget, z.unit))}</button>${compact && href ? `<a class="hive-more" href="${escapeHTML(href)}" aria-label="Open full heating scheduler">More <span aria-hidden="true">\u203A</span></a>` : `<button type="button" class="hive-more" data-action="${compact ? "hive-more" : "hive-schedule"}" data-zone="${escapeHTML(z.id)}">${compact ? "Details" : "Schedule"} <span aria-hidden="true">\u203A</span></button>`}</div>
       <div class="hive-context" role="status">${escapeHTML(z.error ? "Check heating settings" : context)}</div></section>`;
@@ -953,27 +950,18 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
     _hiveDialog() {
       const z = this._zoneFor(this._dialog.zone);
       if (!z) return "";
-      if (this._dialog.kind === "hive-target") return `<p>${escapeHTML(z.name)} \xB7 Manual temperature</p><label>Target temperature (${escapeHTML(z.unit)})<input data-hive-target type="number" inputmode="decimal" min="${z.limits.minimum}" max="${z.limits.maximum}" step="${z.limits.step || (z.unit === "\xB0F" ? 1 : 0.5)}" value="${escapeHTML(this._dialog.target)}" required></label><div class="toolbar"><button type="button" data-action="close">Cancel</button><button type="button" class="primary" data-action="hive-target-save" data-zone="${escapeHTML(z.id)}" ${!this._miniCanSet(z) ? "disabled" : ""}>Set temperature</button></div>`;
       if (this._dialog.kind === "hive-boost") return `<p>${escapeHTML(z.name)}</p>${this._smartBoostControls(z)}`;
       return `<p>${escapeHTML(z.name)}</p><div class="fact-row"><span>Schedule controller</span><b>${z.receiver?.schedule_owner === "receiver" ? "Local receiver" : "Home Assistant"}</b></div><div class="fact-row"><span>Occupancy override</span><b>${z.smart?.policy?.comfort_target != null ? "Enabled \xB7 minimum " + escapeHTML(this._temp(z.smart.policy.comfort_target, z.unit)) : "Disabled"}</b></div><div class="fact-row"><span>Smart preheating</span><b>${z.insights?.settings?.preheat_enabled ? escapeHTML(z.insights?.preheat?.state || "Enabled") : "Disabled"}</b></div><p class="status-caption">${escapeHTML(z.reason || "")}</p><div class="toolbar"><button data-action="more" data-zone="${escapeHTML(z.id)}">Native thermostat</button>${this._config.layout !== "mini" ? `<button data-action="hive-schedule" data-zone="${escapeHTML(z.id)}">View schedule</button>` : this._config.dashboard_path?.startsWith("/") && !this._config.dashboard_path.startsWith("//") ? `<a class="shs-link" href="${escapeHTML(this._config.dashboard_path)}">Full scheduler \u2192</a>` : ""}<button data-action="close">Done</button></div>`;
     },
     async _hiveAction(action, data) {
       const z = this._zoneFor(data.zone);
       if (!z || this._saving) return;
-      if (action === "target") {
+      if (action === "step") {
         if (!this._miniCanSet(z)) return;
-        this._dialog = { kind: "hive-target", zone: z.id, target: String(z.device_target ?? z.limits.minimum) };
-        this._focusDialog = true;
-        this._render();
-        return;
-      }
-      if (action === "target-save") {
-        if (this._dialog?.kind !== "hive-target" || this._dialog.zone !== z.id || !this._miniCanSet(z)) return;
-        const input = this.shadowRoot.querySelector("[data-hive-target]");
-        if (!input?.reportValidity()) return;
-        const target2 = input.value;
-        this._dialog = null;
-        await this._miniSetTarget(target2, z.id);
+        if (!["up", "down"].includes(data.direction)) return;
+        const step = z.limits.step || (z.unit === "\xB0F" ? 1 : 0.5), current = Number(z.device_target ?? z.limits.minimum);
+        const target2 = Number(Math.max(z.limits.minimum, Math.min(z.limits.maximum, current + (data.direction === "up" ? step : -step))).toFixed(6));
+        if (target2 !== current) await this._miniSetTarget(target2, z.id);
         return;
       }
       if (action === "boost" || action === "more") {
@@ -1286,7 +1274,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
       this.shadowRoot.addEventListener("pointercancel", (event) => this._miniDialEnd(event, true));
       this.shadowRoot.addEventListener("lostpointercapture", (event) => this._miniDialEnd(event, true));
       this.shadowRoot.addEventListener("click", (event) => {
-        const target = event.target.closest("button[data-action],.hive-dial[data-action]");
+        const target = event.target.closest("button[data-action]");
         if (target && !target.disabled) this._action(target.dataset.action, target.dataset);
       });
       this.shadowRoot.addEventListener("change", (event) => {
@@ -1351,7 +1339,6 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
       });
       this.shadowRoot.addEventListener("input", (event) => {
         const target = event.target;
-        if (target.hasAttribute("data-hive-target") && this._dialog?.kind === "hive-target") this._dialog.target = target.value;
         this._receiverInput(target);
         this._featureInput(target);
         if (target.hasAttribute("data-import-text") && this._dialog?.kind === "import-week") {
@@ -1878,8 +1865,8 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.65}.
       if (!this._dialog) return "";
       const dialog = this._dialog;
       let content = "", title = "";
-      if (["hive-boost", "hive-more", "hive-target"].includes(dialog.kind)) {
-        title = dialog.kind === "hive-boost" ? "Boost heating" : dialog.kind === "hive-target" ? "Set temperature" : "Heating details";
+      if (dialog.kind === "hive-boost" || dialog.kind === "hive-more") {
+        title = dialog.kind === "hive-boost" ? "Boost heating" : "Heating details";
         content = this._hiveDialog();
       } else if (dialog.kind === "import-week") {
         title = "Import schedule";

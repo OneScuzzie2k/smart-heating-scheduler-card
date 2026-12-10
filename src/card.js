@@ -27,7 +27,7 @@ export class SmartHeatingSchedulerCard extends HTMLElement {
     this.shadowRoot.addEventListener('pointercancel',event=>this._miniDialEnd(event,true));
     this.shadowRoot.addEventListener('lostpointercapture',event=>this._miniDialEnd(event,true));
     this.shadowRoot.addEventListener('click', event => {
-      const target = event.target.closest('button[data-action],.hive-dial[data-action]');
+      const target = event.target.closest('button[data-action]');
       if (target && !target.disabled) this._action(target.dataset.action, target.dataset);
     });
     this.shadowRoot.addEventListener('change', event => {
@@ -57,7 +57,6 @@ export class SmartHeatingSchedulerCard extends HTMLElement {
     });
     this.shadowRoot.addEventListener('input', event => {
       const target=event.target;
-      if(target.hasAttribute('data-hive-target')&&this._dialog?.kind==='hive-target')this._dialog.target=target.value;
       this._receiverInput(target);
       this._featureInput(target);
       if(target.hasAttribute('data-import-text')&&this._dialog?.kind==='import-week'){this._dialog.text=target.value;this._dialog.week=null;this._dialog.configuration=null;this._dialog.ack=false;}
@@ -307,7 +306,7 @@ export class SmartHeatingSchedulerCard extends HTMLElement {
   _modal() {
     if (!this._dialog) return '';
     const dialog = this._dialog; let content = '', title = '';
-    if(['hive-boost','hive-more','hive-target'].includes(dialog.kind)){title=dialog.kind==='hive-boost'?'Boost heating':dialog.kind==='hive-target'?'Set temperature':'Heating details';content=this._hiveDialog();}
+    if(dialog.kind==='hive-boost'||dialog.kind==='hive-more'){title=dialog.kind==='hive-boost'?'Boost heating':'Heating details';content=this._hiveDialog();}
     else if (dialog.kind === 'import-week') {title='Import schedule';content=this._importDialog();}
     else if (dialog.kind === 'holiday-boost') {
       title='Timed holiday exception';content=`<p>Start this timed boost during the holiday? The holiday target resumes when it ends.</p><div class="toolbar">${button('Cancel','close')}${button('Start timed exception','holiday-boost-confirm','','primary')}</div>`;

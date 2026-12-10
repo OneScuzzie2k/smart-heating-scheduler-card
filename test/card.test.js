@@ -499,25 +499,26 @@ test('Hive scroll gestures never capture pointers or send heating commands in fu
       const wheel=new h.dom.window.WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:120});dial.dispatchEvent(wheel);
       await settle();assert.equal(wheel.defaultPrevented,false);assert.equal(calls.length,0);assert.equal(z.device_target,before);assert.equal(h.card._dialDrag,undefined);
       assert.match(h.root.querySelector('style').textContent,/\.mini-dial\.hive-dial\{touch-action:pan-y pinch-zoom/);
-      dial.click();assert.ok(h.root.querySelector('[data-hive-target]'));assert.equal(calls.length,0);
-      click(h.root,'close');assert.equal(calls.length,0);
-      h.root.querySelector(`[data-mini-dial="${z.id}"]`).click();
-      const input=h.root.querySelector('[data-hive-target]');input.value='21.5';input.dispatchEvent(new h.dom.window.Event('input',{bubbles:true}));
-      h.card._receive(structuredClone(h.card._data));assert.equal(h.root.querySelector('[data-hive-target]').value,'21.5');
-      click(h.root,'hive-target-save');await settle();assert.equal(calls.length,1);assert.equal(calls[0].zone_id,z.id);assert.equal(calls[0].payload.mode,'manual');assert.equal(calls[0].payload.target,21.5);
+      dial.click();assert.equal(h.card._dialog,null);assert.equal(calls.length,0);
+      click(h.root,'hive-step',`[data-zone="${z.id}"][data-direction="up"]`);await settle();
+      assert.equal(h.card._dialog,null);assert.equal(calls.length,1);assert.equal(calls[0].zone_id,z.id);assert.equal(calls[0].payload.mode,'manual');assert.equal(calls[0].payload.target,before+(z.limits.step||0.5));
     }finally{h.close();}
   }
 });
 
-test('Hive target editor rejects invalid values and rechecks boost and permission locks',async()=>{
+test('Hive direct temperature buttons respect bounds, steps, boost and permission locks',async()=>{
   const h=await setup({demo:true,thermostat_style:'hive',layout:'mini'});try{
     const z=h.card._miniZone(),before=z.device_target;
-    h.root.querySelector('[data-mini-dial]').click();
-    const input=h.root.querySelector('[data-hive-target]');input.value='';click(h.root,'hive-target-save');assert.ok(h.card._dialog);assert.equal(z.device_target,before);
-    input.value=String(z.limits.maximum+1);click(h.root,'hive-target-save');assert.equal(z.device_target,before);
-    input.value='21.5';z.boost.active=true;await h.card._hiveAction('target-save',{zone:z.id});assert.equal(z.device_target,before);
-    z.boost.active=false;h.card._data.can_edit=false;await h.card._hiveAction('target-save',{zone:z.id});assert.equal(z.device_target,before);
-    click(h.root,'close');h.root.querySelector('[data-mini-dial]').click();assert.equal(h.card._dialog,null);
+    click(h.root,'hive-step','[data-direction="down"]');await settle();assert.equal(z.device_target,before-(z.limits.step||0.5));assert.equal(h.card._dialog,null);
+    z.device_target=z.limits.maximum;h.card._render();assert.equal(h.root.querySelector('[data-direction="up"]').disabled,true);
+    await h.card._hiveAction('step',{zone:z.id,direction:'up'});assert.equal(z.device_target,z.limits.maximum);
+    z.device_target=z.limits.minimum;h.card._render();assert.equal(h.root.querySelector('[data-direction="down"]').disabled,true);
+    await h.card._hiveAction('step',{zone:z.id,direction:'down'});assert.equal(z.device_target,z.limits.minimum);
+    z.device_target=before;z.boost.active=true;h.card._render();assert.ok([...h.root.querySelectorAll('.hive-adjust button')].every(b=>b.disabled));
+    await h.card._hiveAction('step',{zone:z.id,direction:'up'});assert.equal(z.device_target,before);
+    z.boost.active=false;h.card._data.can_edit=false;await h.card._hiveAction('step',{zone:z.id,direction:'up'});assert.equal(z.device_target,before);
+    h.card._data.can_edit=true;z.unit='°F';z.limits={minimum:60,maximum:80,step:1};z.device_target=70;
+    await h.card._hiveAction('step',{zone:z.id,direction:'up'});assert.equal(z.device_target,71);
   }finally{h.close();}
 });
 

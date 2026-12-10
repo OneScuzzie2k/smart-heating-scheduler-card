@@ -1,3 +1,9 @@
+# 0.6.0-dev.12 — direct temperature buttons
+
+- Replace the temperature editor with minus/plus buttons that send one temperature step immediately. No confirmation dialog.
+- Keep vertical scrolling and pinch zoom over the dial and buttons, with limits and boost/permission locks enforced.
+- Retain faster startup using persisted display readings and current HA climate readings from dev.11.
+
 # 0.6.0-dev.11 — prevent temperature changes while scrolling
 
 - Hive dials allow vertical scrolling and pinch zoom without capturing touch gestures or changing the target.
