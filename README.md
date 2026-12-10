@@ -117,3 +117,7 @@ With integration and card 0.5.3, non-administrator users can use boost duration/
 In the visual card editor, choose **Thermostat style → Hive inspired · modes and dial**. Available for the full dashboard and mini cards. Classic compact remains the default. The round control changes the manual target; room temperature stays central. Schedule, Manual and Off are explicit administrator controls, with household Boost available under existing thermostat permissions. Boost target and duration open in a dialog. Requires integration 0.6.0-dev.5 for explicit modes. No hot-water card is included. Receiver scheduling remains available only for individually qualified, supported Hive/ZHA receivers; other supported climate entities continue using HA schedules.
 
 `demo/hive-preview.html` is a working, disconnected sample preview when this repository is served locally.
+
+### Hive dial interaction (0.6.0-dev.13)
+
+The Hive dial is locked while Schedule is selected, so scrolling over it cannot change the target. Select Manual, then drag the orange dial to preview a temperature; release to send one manual target. There is no confirmation dialog or minus/plus row. Select Schedule to resume the timetable and lock the dial again. Off, active boosts, unavailable/unknown receiver modes, observe-only mode and missing control permissions also keep adjustments locked. Keyboard arrows work only in Manual. Display readings can still appear immediately while controls wait for live permissions.

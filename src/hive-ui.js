@@ -19,12 +19,11 @@ export const hiveUI={
     const href=this._config.dashboard_path?.startsWith('/')&&!this._config.dashboard_path.startsWith('//')?this._config.dashboard_path:null;
     return `<section class="hive-thermostat ${mode==='off'?'hive-off':''} ${compact?'hive-compact':''}" aria-label="${e(z.name)} thermostat">
       <header class="hive-head"><div class="hive-title"><span class="hive-icon">${radiator}</span><h2>${e(compact?this._config.title||z.name:z.name)}</h2></div><span class="hive-badge ${boosting?'hive-warm':''}" aria-label="Thermostat mode ${e(label)}">${e(label)}</span></header>
-      <div class="ring mini-dial hive-dial" data-mini-dial="${e(z.id)}" role="slider" tabindex="${canSet?'0':'-1'}" aria-label="${e(z.name)} target temperature dial" aria-valuemin="${z.limits.minimum}" aria-valuemax="${z.limits.maximum}" aria-valuenow="${e(target??z.limits.minimum)}" aria-valuetext="${e(this._temp(target,z.unit))}" aria-description="Room temperature ${e(this._temp(z.current_temperature,z.unit))}. ${e(activity)}. Use the minus and plus buttons or arrow keys to adjust the target." aria-disabled="${!canSet}" style="--fill:${fill}">
+      <div class="ring mini-dial hive-dial" data-mini-dial="${e(z.id)}" role="slider" tabindex="${canSet?'0':'-1'}" aria-label="${e(z.name)} target temperature dial" aria-valuemin="${z.limits.minimum}" aria-valuemax="${z.limits.maximum}" aria-valuenow="${e(target??z.limits.minimum)}" aria-valuetext="${e(this._temp(target,z.unit))}" aria-description="Room temperature ${e(this._temp(z.current_temperature,z.unit))}. ${e(activity)}. ${mode==='manual'?'Drag the dial to set the temperature.':'Select Manual to adjust the temperature.'}" aria-disabled="${!canSet}" aria-busy="${!!this._saving}" style="--fill:${fill}">
         <svg class="mini-arc" viewBox="0 0 200 200" aria-hidden="true"><circle class="arc-track" cx="100" cy="100" r="85" stroke-dasharray="400.553 534.071"/><circle class="arc-value" data-mini-arc="${e(z.id)}" cx="100" cy="100" r="85" stroke-dasharray="${fill/360*534.071} 534.071"/></svg><span class="dial-thumb" aria-hidden="true"></span>
         <div class="hive-current">${e(this._temp(z.current_temperature,''))}<sup>${e(z.unit)}</sup></div>
-        <div class="hive-activity">${e(activity)}${mode!=='off'?` · target <span data-mini-reading="${e(z.id)}">${e(this._temp(target,z.unit))}</span>`:''}</div><div class="hive-room-label">${boosting?'Boost · locked':'Room temperature'}</div>
+        <div class="hive-activity">${e(activity)}${mode!=='off'?` · target <span data-mini-reading="${e(z.id)}">${e(this._temp(target,z.unit))}</span>`:''}</div><div class="hive-room-label">${boosting?'Boost · locked':mode==='schedule'?'Select Manual to adjust':mode==='manual'?'Drag to set temperature':'Room temperature'}</div>
       </div>
-      <div class="hive-adjust" role="group" aria-label="${e(z.name)} target temperature"><button type="button" data-action="hive-step" data-zone="${e(z.id)}" data-direction="down" aria-label="Decrease ${e(z.name)} target temperature" ${!canSet||target<=z.limits.minimum?'disabled':''}>−</button><button type="button" data-action="hive-step" data-zone="${e(z.id)}" data-direction="up" aria-label="Increase ${e(z.name)} target temperature" ${!canSet||target>=z.limits.maximum?'disabled':''}>+</button></div>
       <div class="hive-modes" role="group" aria-label="${e(z.name)} heating mode">${[['schedule','Schedule'],['manual','Manual'],['off','Off']].map(([key,name])=>`<button type="button" data-action="${key==='schedule'?'smart-resume':'hive-mode'}" data-mode="${key}" data-zone="${e(z.id)}" aria-pressed="${(mode==='boost'&&z.receiver?.ownership?.lease?'schedule':mode)===key&&!z.boost.active}" ${modeBlocked||z.boost.active&&key!=='off'?'disabled':''}>${name}</button>`).join('')}</div>
       <div class="hive-footer"><button type="button" class="hive-boost" data-action="${z.boost.active?'smart-boost-cancel':'hive-boost'}" data-zone="${e(z.id)}" ${boostDisabled?'disabled':''}>${z.boost.active?(compact?'× Stop · '+e(remainingText(z.boost.until,this._now()).replace(' min remaining','m')):'× Stop boost · '+e(remainingText(z.boost.until,this._now()))):compact?'♨ Boost '+e(duration)+'m · '+e(this._temp(boostTarget,''))+'°':'♨ Boost '+e(duration)+' min · '+e(this._temp(boostTarget,z.unit))}</button>${compact&&href?`<a class="hive-more" href="${e(href)}" aria-label="Open full heating scheduler">More <span aria-hidden="true">›</span></a>`:`<button type="button" class="hive-more" data-action="${compact?'hive-more':'hive-schedule'}" data-zone="${e(z.id)}">${compact?'Details':'Schedule'} <span aria-hidden="true">›</span></button>`}</div>
       <div class="hive-context" role="status">${e(z.error?'Check heating settings':context)}</div></section>`;
@@ -36,13 +35,6 @@ export const hiveUI={
   },
   async _hiveAction(action,data){
     const z=this._zoneFor(data.zone);if(!z||this._saving)return;
-    if(action==='step'){
-      if(!this._miniCanSet(z))return;
-      if(!['up','down'].includes(data.direction))return;
-      const step=z.limits.step||(z.unit==='°F'?1:0.5),current=Number(z.device_target??z.limits.minimum);
-      const target=Number(Math.max(z.limits.minimum,Math.min(z.limits.maximum,current+(data.direction==='up'?step:-step))).toFixed(6));
-      if(target!==current)await this._miniSetTarget(target,z.id);return;
-    }
     if(action==='boost'||action==='more'){this._dialog={kind:'hive-'+action,zone:z.id};this._focusDialog=true;this._render();return;}
     if(action==='schedule'){this._dialog=null;this._action('schedule',data);return;}
     if(action!=='mode'||!this._canEdit()||!z.enabled||this._data.observe_only&&!this._config.demo)return;

@@ -13,7 +13,7 @@ export function dialTemperature(limits,x,y,rect,unit='°C') {
 
 export const miniUI = {
   _miniZone() {if(this._dialDrag)return this._zoneFor(this._dialDrag.zone);return this._config.zone_id?this._data?.zones.find(z=>z.id===this._config.zone_id):this._zone();},
-  _miniCanSet(z) {return !!(z&&this._canEdit()&&!this._saving&&(this._config.demo||!this._data.observe_only)&&z.enabled&&z.mode==='heat'&&!z.boost.active&&!['boost','off'].includes(z.receiver?.ownership?.hardware?.mode)&&!z.smart?.external_operation&&!['holiday','unavailable','unsupported','error','disabled','boost_unknown','boost_handover'].includes(z.source)&&!z.error);},
+  _miniCanSet(z) {return !!(z&&this._canEdit()&&!this._saving&&(this._config.demo||!this._data.observe_only)&&z.enabled&&z.mode==='heat'&&!z.boost.active&&!['boost','off'].includes(z.receiver?.ownership?.hardware?.mode)&&!z.smart?.external_operation&&!['holiday','unavailable','unsupported','error','disabled','boost_unknown','boost_handover'].includes(z.source)&&!z.error&&(this._config.thermostat_style!=='hive'||(z.receiver?.schedule_owner==='receiver'?z.receiver?.ownership?.hardware?.mode==='manual':z.source==='manual')));},
   _previewMiniTarget(value,z=this._miniZone()) {
     if(!z||value===null)return;
     this._miniTarget=value;this._miniTargetZone=z.id;
@@ -24,8 +24,6 @@ export const miniUI = {
     const arc=[...this.shadowRoot.querySelectorAll('[data-mini-arc]')].find(el=>!el.dataset.miniArc||el.dataset.miniArc===z.id);if(arc)arc.setAttribute('stroke-dasharray',`${fill/360*534.071} 534.071`);
   },
   _miniDialDown(event) {
-    // Hive targets use explicit +/- buttons. Never capture a scrolling gesture.
-    if(this._config.thermostat_style==='hive')return;
     const dial=event.target.closest('[data-mini-dial]'), z=dial?.dataset.miniDial?this._zoneFor(dial.dataset.miniDial):this._miniZone();
     if(!dial||!this._miniCanSet(z)||this._dialDrag||event.button!==0||event.isPrimary===false)return;
     const rect=dial.getBoundingClientRect();
@@ -46,7 +44,7 @@ export const miniUI = {
     const drag=this._dialDrag;if(!drag||drag.id!==event.pointerId)return;
     const value=this._miniTarget;this._dialDrag=null;
     if(drag.dial.hasPointerCapture?.(event.pointerId))drag.dial.releasePointerCapture(event.pointerId);
-    if(cancel||!this._miniCanSet(this._zoneFor(drag.zone))){this._miniTarget=null;this._render();return;}
+    if(cancel||!this._miniCanSet(this._zoneFor(drag.zone))||value===this._zoneFor(drag.zone)?.device_target){this._miniTarget=null;this._render();return;}
     void this._miniSetTarget(value,drag.zone);
   },
   _miniDialKey(event) {
@@ -108,7 +106,7 @@ export const miniUI = {
     const cached=readMiniDisplay(this),title=e(this._config.title||cached?.name||'Heating');
     const caption=cached?.fromEntity?'Connecting controls…':cached?'Last known readings':'Room temperature';
     const ring=`<svg class="mini-arc" viewBox="0 0 200 200" aria-hidden="true"><circle class="arc-track" cx="100" cy="100" r="85" stroke-dasharray="400.553 534.071"/></svg>`;
-    if(this._config.thermostat_style==='hive')return `<div class="hive-mini"><section class="hive-thermostat hive-compact mini-initial" aria-busy="true" aria-label="${title} thermostat"><header class="hive-head"><div class="hive-title"><span class="hive-icon" aria-hidden="true">♨</span><h2>${title}</h2></div><span class="hive-badge" aria-hidden="true">—</span></header><div class="ring mini-dial hive-dial">${ring}<div class="hive-current">${cached?e(this._temp(cached.current_temperature,'')):'—'}<sup>${e(cached?.unit||'')}</sup></div><div class="hive-activity">Target ${cached?e(this._temp(cached.device_target,cached.unit)):'—'}</div><div class="hive-room-label">${caption}</div></div><div class="hive-adjust" role="group" aria-label="Target temperature"><button type="button" disabled aria-label="Decrease target temperature">−</button><button type="button" disabled aria-label="Increase target temperature">+</button></div><div class="hive-modes" role="group" aria-label="Heating mode"><button disabled>Schedule</button><button disabled>Manual</button><button disabled>Off</button></div><div class="hive-footer"><button class="hive-boost" disabled>♨ Boost</button><span class="hive-more">More ›</span></div><div class="hive-context" role="status">${cached?caption:''}</div></section></div>`;
+    if(this._config.thermostat_style==='hive')return `<div class="hive-mini"><section class="hive-thermostat hive-compact mini-initial" aria-busy="true" aria-label="${title} thermostat"><header class="hive-head"><div class="hive-title"><span class="hive-icon" aria-hidden="true">♨</span><h2>${title}</h2></div><span class="hive-badge" aria-hidden="true">—</span></header><div class="ring mini-dial hive-dial">${ring}<div class="hive-current">${cached?e(this._temp(cached.current_temperature,'')):'—'}<sup>${e(cached?.unit||'')}</sup></div><div class="hive-activity">Target ${cached?e(this._temp(cached.device_target,cached.unit)):'—'}</div><div class="hive-room-label">${caption}</div></div><div class="hive-modes" role="group" aria-label="Heating mode"><button disabled>Schedule</button><button disabled>Manual</button><button disabled>Off</button></div><div class="hive-footer"><button class="hive-boost" disabled>♨ Boost</button><span class="hive-more">More ›</span></div><div class="hive-context" role="status">${cached?caption:''}</div></section></div>`;
     return `<section class="mini mini-initial" aria-busy="true" aria-label="${title} mini thermostat"><div class="mini-thermostat"><header class="mini-head"><h2>${title}</h2></header><div class="ring mini-dial">${ring}<span class="mini-caption">${caption}</span><div class="reading">${cached?e(this._temp(cached.device_target,cached.unit)):'—'}</div><span class="mini-room">${cached?e(this._temp(cached.current_temperature,cached.unit)):'—'}</span></div></div><div class="mini-boost"><label class="mini-slider">Boost time<input type="range" aria-label="Boost duration" disabled></label></div><button class="mini-boost-button" disabled>Boost</button></section>`;
   }
 };

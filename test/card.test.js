@@ -481,7 +481,7 @@ test('receiver transition summaries replace stale preparations without implying 
 });
 
 
-test('Hive scroll gestures never capture pointers or send heating commands in full and mini layouts',async()=>{
+test('Hive Schedule locks pointer, keyboard and direct target changes in full and mini layouts',async()=>{
   for(const layout of ['full','mini']){
     const h=await setup({demo:true,thermostat_style:'hive',layout});try{
       const calls=[];h.card._config.demo=false;h.card._data.observe_only=false;h.card._data.thermostat_mode_control=true;
@@ -500,25 +500,46 @@ test('Hive scroll gestures never capture pointers or send heating commands in fu
       await settle();assert.equal(wheel.defaultPrevented,false);assert.equal(calls.length,0);assert.equal(z.device_target,before);assert.equal(h.card._dialDrag,undefined);
       assert.match(h.root.querySelector('style').textContent,/\.mini-dial\.hive-dial\{touch-action:pan-y pinch-zoom/);
       dial.click();assert.equal(h.card._dialog,null);assert.equal(calls.length,0);
-      click(h.root,'hive-step',`[data-zone="${z.id}"][data-direction="up"]`);await settle();
-      assert.equal(h.card._dialog,null);assert.equal(calls.length,1);assert.equal(calls[0].zone_id,z.id);assert.equal(calls[0].payload.mode,'manual');assert.equal(calls[0].payload.target,before+(z.limits.step||0.5));
+      dial.dispatchEvent(new h.dom.window.KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+      await h.card._miniSetTarget(before+0.5,z.id);assert.equal(calls.length,0);
+      assert.equal(dial.getAttribute('aria-disabled'),'true');assert.equal(h.root.querySelector('[data-action="hive-step"]'),null);
+      assert.match(h.root.textContent,/Select Manual to adjust/);
     }finally{h.close();}
   }
 });
 
-test('Hive direct temperature buttons respect bounds, steps, boost and permission locks',async()=>{
+test('Hive Manual drag previews, sends once on release and cancels when Schedule returns',async()=>{
+  for(const layout of ['full','mini']){
+    const h=await setup({demo:true,thermostat_style:'hive',layout});try{
+      const z=layout==='mini'?h.card._miniZone():h.card._data.zones[1],other=h.card._data.zones.find(item=>item.id!==z.id),otherTarget=other.device_target;
+      z.source='manual';z.receiver={schedule_owner:'receiver',ownership:{hardware:{mode:'manual'}}};
+      h.card._config.demo=false;h.card._data.observe_only=false;h.card._data.thermostat_mode_control=true;
+      const calls=[];h.card._hass={callWS:async request=>{calls.push(request);const data=structuredClone(h.card._data);data.zones.find(item=>item.id===request.zone_id).device_target=request.payload.target;return data;}};
+      h.card._render();
+      const getDial=()=>{const dial=h.root.querySelector(`[data-mini-dial="${z.id}"]`);dial.getBoundingClientRect=()=>({left:0,top:0,width:200,height:200});return dial;};
+      const pointer=(dial,type,x=100,y=0)=>dial.dispatchEvent(new h.dom.window.MouseEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0}));
+      let dial=getDial();assert.equal(dial.getAttribute('aria-disabled'),'false');
+      pointer(dial,'pointerdown');pointer(dial,'pointermove',200,100);assert.equal(calls.length,0);assert.equal(dial.getAttribute('aria-valuenow'),'26');
+      h.card._receive(structuredClone(h.card._data));assert.equal(getDial(),dial);
+      pointer(dial,'pointerup',200,100);assert.equal(h.root.querySelector('[data-mini-dial]').getAttribute('aria-busy'),'true');await settle();
+      assert.equal(calls.length,1);assert.equal(calls[0].zone_id,z.id);assert.equal(calls[0].payload.mode,'manual');assert.equal(calls[0].payload.target,26);
+      assert.equal(h.card._data.zones.find(item=>item.id===other.id).device_target,otherTarget);assert.equal(h.card._dialog,null);
+      dial=getDial();pointer(dial,'pointerdown');pointer(dial,'pointercancel');await settle();assert.equal(calls.length,1);
+      dial=getDial();pointer(dial,'pointerdown');
+      const next=structuredClone(h.card._data);next.zones.find(item=>item.id===z.id).receiver.ownership.hardware.mode='schedule';
+      h.card._receive(next);assert.equal(h.card._dialDrag,null);pointer(dial,'pointerup');await settle();assert.equal(calls.length,1);
+      assert.equal(getDial().getAttribute('aria-disabled'),'true');
+    }finally{h.close();}
+  }
+});
+
+test('Hive mode guard trusts receiver state and stays locked for Schedule, Off and unknown modes',async()=>{
   const h=await setup({demo:true,thermostat_style:'hive',layout:'mini'});try{
-    const z=h.card._miniZone(),before=z.device_target;
-    click(h.root,'hive-step','[data-direction="down"]');await settle();assert.equal(z.device_target,before-(z.limits.step||0.5));assert.equal(h.card._dialog,null);
-    z.device_target=z.limits.maximum;h.card._render();assert.equal(h.root.querySelector('[data-direction="up"]').disabled,true);
-    await h.card._hiveAction('step',{zone:z.id,direction:'up'});assert.equal(z.device_target,z.limits.maximum);
-    z.device_target=z.limits.minimum;h.card._render();assert.equal(h.root.querySelector('[data-direction="down"]').disabled,true);
-    await h.card._hiveAction('step',{zone:z.id,direction:'down'});assert.equal(z.device_target,z.limits.minimum);
-    z.device_target=before;z.boost.active=true;h.card._render();assert.ok([...h.root.querySelectorAll('.hive-adjust button')].every(b=>b.disabled));
-    await h.card._hiveAction('step',{zone:z.id,direction:'up'});assert.equal(z.device_target,before);
-    z.boost.active=false;h.card._data.can_edit=false;await h.card._hiveAction('step',{zone:z.id,direction:'up'});assert.equal(z.device_target,before);
-    h.card._data.can_edit=true;z.unit='°F';z.limits={minimum:60,maximum:80,step:1};z.device_target=70;
-    await h.card._hiveAction('step',{zone:z.id,direction:'up'});assert.equal(z.device_target,71);
+    const z=h.card._miniZone();z.source='manual';z.receiver={schedule_owner:'receiver',ownership:{hardware:{mode:'schedule'}}};
+    for(const mode of ['schedule','off','boost',undefined]){z.receiver.ownership.hardware.mode=mode;assert.equal(h.card._miniCanSet(z),false);}
+    z.receiver.ownership.hardware.mode='manual';assert.equal(h.card._miniCanSet(z),true);
+    z.boost.active=true;assert.equal(h.card._miniCanSet(z),false);z.boost.active=false;
+    h.card._data.can_edit=false;assert.equal(h.card._miniCanSet(z),false);
   }finally{h.close();}
 });
 
@@ -541,6 +562,7 @@ test('Hive tiles keep target controls in the dialog and isolate mode changes by 
 test('Hive full dashboard keyboard dial changes the addressed zone only',async()=>{
   const h=await setup({demo:true,thermostat_style:'hive'});try{
     const [first,second]=h.card._data.zones,original=first.device_target;
+    second.source='manual';h.card._render();
     const dial=h.root.querySelector(`[data-mini-dial="${second.id}"]`),target=second.device_target;
     dial.dispatchEvent(new h.dom.window.KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));await settle();
     assert.equal(second.device_target,target+(second.limits.step||0.5));

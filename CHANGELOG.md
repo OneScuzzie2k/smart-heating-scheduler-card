@@ -1,3 +1,10 @@
+# 0.6.0-dev.13 — draggable Manual dial, locked Schedule
+
+- Restore the draggable Hive dial and remove minus/plus buttons. Select Manual to unlock temperature adjustments.
+- Schedule, Off, boost and unknown receiver modes keep the dial locked and allow scrolling. Keyboard and direct target paths enforce the same Manual-only guard.
+- Preview temperature while dragging and send one command on release. Cancelled or unchanged drags send no command; switching back to Schedule cancels any drag.
+- Keep startup improvements from dev.11 and show a progress cursor while a target is being sent.
+
 # 0.6.0-dev.12 — direct temperature buttons
 
 - Replace the temperature editor with minus/plus buttons that send one temperature step immediately. No confirmation dialog.
