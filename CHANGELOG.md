@@ -1,3 +1,10 @@
+# 0.6.0-dev.11 — prevent temperature changes while scrolling
+
+- Hive dials allow vertical scrolling and pinch zoom without capturing touch gestures or changing the target.
+- Tap the dial to open a temperature editor, then press Set temperature to apply a manual target. Cancel leaves heating untouched.
+- Recheck zone permissions, boost locks and limits before applying. Existing keyboard arrow controls remain available.
+- Keep display-only readings across app launches and use the mapped climate's current HA readings immediately while scheduler controls connect. Cached readings expire after 30 minutes; controls always require a live scheduler snapshot.
+
 # 0.6.0-dev.10 — immediate thermostat display
 
 - Draw the thermostat layout immediately instead of a waiting screen.

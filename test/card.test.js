@@ -56,6 +56,20 @@ test('mini cards restore only this user and zone last readings and wait for live
   }finally{h.close();}
 });
 
+test('fresh app launches use persisted mappings and HA readings before the scheduler connects',async()=>{
+  const h=await setup({layout:'mini',thermostat_style:'hive',entry_id:'entry',zone_id:'room'});try{
+    const cacheKey='shs-mini-v1:alice:entry';
+    h.dom.window.localStorage.setItem(cacheKey,JSON.stringify({at:Date.now()-24*60*60*1000,zones:[{id:'room',name:'Bedroom',unit:'°C',climate_entity:'climate.bedroom',limits:{minimum:16,maximum:32},current_temperature:17,device_target:18}]}));
+    h.card.hass={user:{id:'alice'},states:{'climate.bedroom':{state:'heat',attributes:{current_temperature:21.2,temperature:20}}}};
+    assert.match(h.root.textContent,/21\.2/);assert.match(h.root.textContent,/20\.0/);assert.match(h.root.textContent,/Connecting controls/);assert.doesNotMatch(h.root.textContent,/17\.0|18\.0/);
+    assert.equal(h.card._data,null);assert.equal(h.card._canEdit(),false);assert.equal(h.card._canBoost(),false);
+    assert.ok([...h.root.querySelectorAll('button')].every(b=>b.disabled));
+    h.card.hass={user:{id:'bob'},states:h.card._hass.states};assert.doesNotMatch(h.root.textContent,/21\.2/);
+    h.card.hass={user:{id:'alice'},states:{'climate.bedroom':{state:'unavailable',attributes:{current_temperature:21.2,temperature:20}}}};assert.doesNotMatch(h.root.textContent,/21\.2|17\.0/);
+    const recent=JSON.parse(h.dom.window.localStorage.getItem(cacheKey));recent.at=Date.now();h.dom.window.localStorage.setItem(cacheKey,JSON.stringify(recent));h.card._render();assert.match(h.root.textContent,/17\.0|18\.0/);assert.match(h.root.textContent,/Last known readings/);
+  }finally{h.close();}
+});
+
 test('live snapshots replace initial readings and cache no schedules, identities or permissions',async()=>{
   const sample=await setup(),snapshot=structuredClone(sample.card._data);sample.close();
   for(const style of ['hive','classic']){
@@ -65,8 +79,9 @@ test('live snapshots replace initial readings and cache no schedules, identities
       await settle();receive({...snapshot,available:true});
       assert.equal(h.root.querySelector('.mini-initial'),null);
       const cached=JSON.parse(h.dom.window.sessionStorage.getItem('shs-mini-v1:alice:entry'));
-      assert.deepEqual(Object.keys(cached.zones[0]).sort(),['current_temperature','device_target','id','limits','name','unit']);
+      assert.deepEqual(Object.keys(cached.zones[0]).sort(),['climate_entity','current_temperature','device_target','id','limits','name','unit']);
       assert.equal(cached.zones[0].current_temperature,snapshot.zones[0].current_temperature);
+      assert.equal(h.dom.window.localStorage.getItem('shs-mini-v1:alice:entry'),h.dom.window.sessionStorage.getItem('shs-mini-v1:alice:entry'));
       h.card._data=null;h.card._status='waiting';h.card._render();assert.match(h.root.textContent,/Last known readings/);
       receive({...snapshot,available:true,zones:[]});assert.match(h.root.textContent,/Heating zone unavailable/);
       assert.deepEqual(JSON.parse(h.dom.window.sessionStorage.getItem('shs-mini-v1:alice:entry')).zones,[]);
@@ -465,6 +480,46 @@ test('receiver transition summaries replace stale preparations without implying 
   }finally{h.close();}
 });
 
+
+test('Hive scroll gestures never capture pointers or send heating commands in full and mini layouts',async()=>{
+  for(const layout of ['full','mini']){
+    const h=await setup({demo:true,thermostat_style:'hive',layout});try{
+      const calls=[];h.card._config.demo=false;h.card._data.observe_only=false;h.card._data.thermostat_mode_control=true;
+      h.card._hass={callWS:async request=>{calls.push(request);return structuredClone(h.card._data);},callService:async(...args)=>calls.push(args)};
+      const z=layout==='mini'?h.card._miniZone():h.card._data.zones[1],before=z.device_target;h.card._render();
+      const dial=h.root.querySelector(`[data-mini-dial="${z.id}"]`);
+      dial.getBoundingClientRect=()=>({left:0,top:0,width:200,height:200});
+      dial.setPointerCapture=()=>assert.fail('Hive scrolling must never capture a pointer');
+      for(const pointerType of ['touch','pen','mouse']){
+        for(const [type,y] of [['pointerdown',0],['pointermove',80],['pointerup',160],['pointercancel',160]]){
+          const event=new h.dom.window.MouseEvent(type,{bubbles:true,cancelable:true,clientX:100,clientY:y,button:0});
+          Object.defineProperty(event,'pointerType',{value:pointerType});dial.dispatchEvent(event);assert.equal(event.defaultPrevented,false);
+        }
+      }
+      const wheel=new h.dom.window.WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:120});dial.dispatchEvent(wheel);
+      await settle();assert.equal(wheel.defaultPrevented,false);assert.equal(calls.length,0);assert.equal(z.device_target,before);assert.equal(h.card._dialDrag,undefined);
+      assert.match(h.root.querySelector('style').textContent,/\.mini-dial\.hive-dial\{touch-action:pan-y pinch-zoom/);
+      dial.click();assert.ok(h.root.querySelector('[data-hive-target]'));assert.equal(calls.length,0);
+      click(h.root,'close');assert.equal(calls.length,0);
+      h.root.querySelector(`[data-mini-dial="${z.id}"]`).click();
+      const input=h.root.querySelector('[data-hive-target]');input.value='21.5';input.dispatchEvent(new h.dom.window.Event('input',{bubbles:true}));
+      h.card._receive(structuredClone(h.card._data));assert.equal(h.root.querySelector('[data-hive-target]').value,'21.5');
+      click(h.root,'hive-target-save');await settle();assert.equal(calls.length,1);assert.equal(calls[0].zone_id,z.id);assert.equal(calls[0].payload.mode,'manual');assert.equal(calls[0].payload.target,21.5);
+    }finally{h.close();}
+  }
+});
+
+test('Hive target editor rejects invalid values and rechecks boost and permission locks',async()=>{
+  const h=await setup({demo:true,thermostat_style:'hive',layout:'mini'});try{
+    const z=h.card._miniZone(),before=z.device_target;
+    h.root.querySelector('[data-mini-dial]').click();
+    const input=h.root.querySelector('[data-hive-target]');input.value='';click(h.root,'hive-target-save');assert.ok(h.card._dialog);assert.equal(z.device_target,before);
+    input.value=String(z.limits.maximum+1);click(h.root,'hive-target-save');assert.equal(z.device_target,before);
+    input.value='21.5';z.boost.active=true;await h.card._hiveAction('target-save',{zone:z.id});assert.equal(z.device_target,before);
+    z.boost.active=false;h.card._data.can_edit=false;await h.card._hiveAction('target-save',{zone:z.id});assert.equal(z.device_target,before);
+    click(h.root,'close');h.root.querySelector('[data-mini-dial]').click();assert.equal(h.card._dialog,null);
+  }finally{h.close();}
+});
 
 test('Hive tiles keep target controls in the dialog and isolate mode changes by zone',async()=>{
   const h=await setup({demo:true,thermostat_style:'hive'});try{
